@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline Aim Analyzer Prototype</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --border: #2a2f3a;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --accent: #4f8cff;
+      --over: #ff5c5c;
+      --under: #f5b041;
+      --hit: #38c172;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+    h1 { font-size: 1.25rem; margin: 0 0 16px; }
+    h2 { font-size: 0.95rem; margin: 0 0 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .grid {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 16px;
+      max-width: 1280px;
+      margin: 0 auto;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+    }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+    input, select, button {
+      font: inherit;
+      color: var(--text);
+      background: #0d1016;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+    }
+    input, select { width: 100%; margin-bottom: 10px; }
+    button { cursor: pointer; background: #222733; transition: background 0.15s; }
+    button:hover { background: #2c3342; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .metric {
+      background: #0d1016;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 10px;
+    }
+    .metric .val { font-size: 1.25rem; font-weight: 600; color: var(--accent); }
+    .metric .lbl { font-size: 0.75rem; color: var(--muted); }
+    video {
+      width: 100%;
+      max-height: 460px;
+      background: #000;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .controls .spacer { flex: 1; }
+    .timecode { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.9rem; color: var(--muted); }
+    .btn-over { border-color: var(--over); color: var(--over); }
+    .btn-under { border-color: var(--under); color: var(--under); }
+    .btn-hit { border-color: var(--hit); color: var(--hit); }
+    .summary {
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin: 12px 0;
+      font-size: 0.85rem;
+    }
+    .pill {
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #0d1016;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin-top: 8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 6px 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    th { color: var(--muted); font-weight: 500; }
+    .tag-over { color: var(--over); font-weight: 600; }
+    .tag-under { color: var(--under); font-weight: 600; }
+    .tag-hit { color: var(--hit); font-weight: 600; }
+    .hint { font-size: 0.78rem; color: var(--muted); margin-top: 8px; }
+  </style>
+</head>
+<body>
+  <div class="grid">
+    <!-- Left Column: Sensitivity Calculator -->
+    <div class="card">
+      <h1>Aim Analyzer (Local)</h1>
+      <h2>cm/360° Profile</h2>
+
+      <label for="game">Game Preset</label>
+      <select id="game">
+        <option value="0.07">Valorant (yaw 0.07)</option>
+        <option value="0.022">CS2 / Apex / Source (yaw 0.022)</option>
+        <option value="0.0066">Overwatch 2 (yaw 0.0066)</option>
+        <option value="0.005729">Rainbow Six Siege (yaw 0.005729)</option>
+        <option value="custom">Custom Yaw</option>
+      </select>
+
+      <label for="yaw">Yaw (degrees per count)</label>
+      <input id="yaw" type="number" step="0.0001" value="0.07" />
+
+      <label for="dpi">Mouse DPI</label>
+      <input id="dpi" type="number" min="50" step="50" value="800" />
+
+      <label for="sens">In-Game Sensitivity</label>
+      <input id="sens" type="number" min="0.001" step="0.01" value="0.35" />
+
+      <label for="fps">Clip Frame Rate (for stepping)</label>
+      <select id="fps">
+        <option value="30">30 FPS</option>
+        <option value="60" selected>60 FPS</option>
+        <option value="120">120 FPS</option>
+        <option value="240">240 FPS</option>
+      </select>
+
+      <div class="metrics">
+        <div class="metric">
+          <div class="val" id="edpiVal">—</div>
+          <div class="lbl">eDPI</div>
+        </div>
+        <div class="metric">
+          <div class="val" id="cm360Val">—</div>
+          <div class="lbl">cm / 360°</div>
+        </div>
+      </div>
+
+      <p class="hint">
+        Formula: <code>cm/360 = (360 / (DPI × sens × yaw)) × 2.54</code><br />
+        All video decoding and marker logs stay strictly inside your browser.
+      </p>
+    </div>
+
+    <!-- Right Column: Local Video Frame Marker -->
+    <div class="card">
+      <h2>Local Clip Frame-Marker</h2>
+      <input id="fileInput" type="file" accept="video/*" />
+      <video id="video" controls muted playsinline></video>
+
+      <div class="controls">
+        <button id="prevFrame" disabled>← -1 Frame</button>
+        <button id="nextFrame" disabled>+1 Frame →</button>
+        <span class="timecode" id="timecode">0.000s (Frame 0)</span>
+        <span class="spacer"></span>
+        <button id="markOver" class="btn-over" disabled>Mark Overshoot (O)</button>
+        <button id="markUnder" class="btn-under" disabled>Mark Undershoot (U)</button>
+        <button id="markHit" class="btn-hit" disabled>Mark Hit (H)</button>
+      </div>
+
+      <div class="hint">
+        Shortcuts while reviewing: <strong>Space</strong> Play/Pause · <strong>←/→</strong> Step 1 frame · <strong>O</strong> Overshoot · <strong>U</strong> Undershoot · <strong>H</strong> Hit
+      </div>
+
+      <div class="summary" id="summary">
+        <span class="pill">Total: <strong id="totalCount">0</strong></span>
+        <span class="pill">Overshoots: <strong id="overCount" class="tag-over">0</strong> (<span id="overPct">0%</span>)</span>
+        <span class="pill">Undershoots: <strong id="underCount" class="tag-under">0</strong></span>
+        <span class="pill">Hits: <strong id="hitCount" class="tag-hit">0</strong></span>
+      </div>
+
+      <div class="controls" style="margin-top: 4px;">
+        <button id="exportBtn" disabled>Export JSON</button>
+        <button id="clearBtn" disabled>Clear Markers</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Frame</th>
+            <th>Result</th>
+            <th>cm/360°</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="markersBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    const els = {
+      game: document.getElementById('game'),
+      yaw: document.getElementById('yaw'),
+      dpi: document.getElementById('dpi'),
+      sens: document.getElementById('sens'),
+      fps: document.getElementById('fps'),
+      edpiVal: document.getElementById('edpiVal'),
+      cm360Val: document.getElementById('cm360Val'),
+      fileInput: document.getElementById('fileInput'),
+      video: document.getElementById('video'),
+      prevFrame: document.getElementById('prevFrame'),
+      nextFrame: document.getElementById('nextFrame'),
+      timecode: document.getElementById('timecode'),
+      markOver: document.getElementById('markOver'),
+      markUnder: document.getElementById('markUnder'),
+      markHit: document.getElementById('markHit'),
+      exportBtn: document.getElementById('exportBtn'),
+      clearBtn: document.getElementById('clearBtn'),
+      markersBody: document.getElementById('markersBody'),
+      totalCount: document.getElementById('totalCount'),
+      overCount: document.getElementById('overCount'),
+      overPct: document.getElementById('overPct'),
+      underCount: document.getElementById('underCount'),
+      hitCount: document.getElementById('hitCount'),
+    };
+
+    let markers = JSON.parse(localStorage.getItem('aim_markers_v1') || '[]');
+    let objectUrl = null;
+    let currentCm360 = 0;
+
+    function calcSens() {
+      const dpi = parseFloat(els.dpi.value) || 0;
+      const sens = parseFloat(els.sens.value) || 0;
+      const yaw = parseFloat(els.yaw.value) || 0;
+
+      if (dpi > 0 && sens > 0 && yaw > 0) {
+        const edpi = dpi * sens;
+        const inchesPer360 = 360 / (dpi * sens * yaw);
+        currentCm360 = inchesPer360 * 2.54;
+        els.edpiVal.textContent = edpi.toFixed(1);
+        els.cm360Val.textContent = currentCm360.toFixed(2);
+      } else {
+        currentCm360 = 0;
+        els.edpiVal.textContent = '—';
+        els.cm360Val.textContent = '—';
+      }
+    }
+
+    function updateTimecode() {
+      const fps = parseInt(els.fps.value, 10) || 60;
+      const t = els.video.currentTime || 0;
+      const frame = Math.round(t * fps);
+      els.timecode.textContent = `${t.toFixed(3)}s (Frame ${frame})`;
+    }
+
+    function stepFrame(dir) {
+      if (!els.video.src) return;
+      els.video.pause();
+      const fps = parseInt(els.fps.value, 10) || 60;
+      const next = Math.max(0, Math.min(els.video.duration || Infinity, els.video.currentTime + dir / fps));
+      els.video.currentTime = next;
+    }
+
+    function addMarker(type) {
+      if (!els.video.src) return;
+      const fps = parseInt(els.fps.value, 10) || 60;
+      const t = els.video.currentTime;
+      markers.push({
+        id: crypto.randomUUID(),
+        time: Number(t.toFixed(3)),
+        frame: Math.round(t * fps),
+        type,
+        cm360: Number(currentCm360.toFixed(2)),
+        dpi: Number(els.dpi.value),
+        sens: Number(els.sens.value),
+        game: els.game.options[els.game.selectedIndex].text
+      });
+      markers.sort((a, b) => a.time - b.time);
+      saveAndRender();
+    }
+
+    function saveAndRender() {
+      localStorage.setItem('aim_markers_v1', JSON.stringify(markers));
+      els.markersBody.innerHTML = '';
+
+      let over = 0, under = 0, hit = 0;
+      for (const m of markers) {
+        if (m.type === 'overshoot') over++;
+        if (m.type === 'undershoot') under++;
+        if (m.type === 'hit') hit++;
+
+        const tr = document.createElement('tr');
+        const cls = m.type === 'overshoot' ? 'tag-over' : m.type === 'undershoot' ? 'tag-under' : 'tag-hit';
+        tr.innerHTML = `
+          <td><button data-jump="${m.time}" style="padding:2px 6px;">${m.time.toFixed(3)}s</button></td>
+          <td>${m.frame}</td>
+          <td class="${cls}">${m.type}</td>
+          <td>${m.cm360} cm</td>
+          <td><button data-del="${m.id}" style="padding:2px 6px;">Delete</button></td>
+        `;
+        els.markersBody.appendChild(tr);
+      }
+
+      const total = markers.length;
+      els.totalCount.textContent = total;
+      els.overCount.textContent = over;
+      els.overPct.textContent = total ? `${Math.round((over / total) * 100)}%` : '0%';
+      els.underCount.textContent = under;
+      els.hitCount.textContent = hit;
+
+      els.exportBtn.disabled = total === 0;
+      els.clearBtn.disabled = total === 0;
+    }
+
+    els.game.addEventListener('change', () => {
+      if (els.game.value !== 'custom') els.yaw.value = els.game.value;
+      calcSens();
+    });
+    [els.yaw, els.dpi, els.sens].forEach(el => el.addEventListener('input', calcSens));
+    els.fps.addEventListener('change', updateTimecode);
+
+    els.fileInput.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(file);
+      els.video.src = objectUrl;
+      [els.prevFrame, els.nextFrame, els.markOver, els.markUnder, els.markHit].forEach(b => b.disabled = false);
+      updateTimecode();
+    });
+
+    els.video.addEventListener('timeupdate', updateTimecode);
+    els.video.addEventListener('seeked', updateTimecode);
+
+    els.prevFrame.addEventListener('click', () => stepFrame(-1));
+    els.nextFrame.addEventListener('click', () => stepFrame(1));
+    els.markOver.addEventListener('click', () => addMarker('overshoot'));
+    els.markUnder.addEventListener('click', () => addMarker('undershoot'));
+    els.markHit.addEventListener('click', () => addMarker('hit'));
+
+    els.markersBody.addEventListener('click', (e) => {
+      const jump = e.target.dataset.jump;
+      const del = e.target.dataset.del;
+      if (jump !== undefined && els.video.src) {
+        els.video.pause();
+        els.video.currentTime = parseFloat(jump);
+      }
+      if (del) {
+        markers = markers.filter(m => m.id !== del);
+        saveAndRender();
+      }
+    });
+
+    els.clearBtn.addEventListener('click', () => {
+      markers = [];
+      saveAndRender();
+    });
+
+    els.exportBtn.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(markers, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'aim-markers.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if (!els.video.src) return;
+      if (e.code === 'ArrowLeft') { e.preventDefault(); stepFrame(-1); }
+      else if (e.code === 'ArrowRight') { e.preventDefault(); stepFrame(1); }
+      else if (e.code === 'Space') { e.preventDefault(); els.video.paused ? els.video.play() : els.video.pause(); }
+      else if (e.key.toLowerCase() === 'o') addMarker('overshoot');
+      else if (e.key.toLowerCase() === 'u') addMarker('undershoot');
+      else if (e.key.toLowerCase() === 'h') addMarker('hit');
+    });
+
+    calcSens();
+    saveAndRender();
+  </script>
+</body>
+</html>
